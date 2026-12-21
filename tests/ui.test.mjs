@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {chromium} from "playwright";
 import {build} from "esbuild";
 import {createServer} from "node:http";
-import {readFile,mkdtemp,rm,copyFile} from "node:fs/promises";
+import {readFile,mkdtemp,rm,copyFile,cp} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 const key="APEX-"+"A".repeat(48);
@@ -11,7 +11,8 @@ async function setup(t){
  const folder=await mkdtemp(join(tmpdir(),"apex-portal-test-"));
  await build({entryPoints:["tests/fixture.js"],bundle:true,format:"esm",outfile:join(folder,"app.js")});
  for(const f of ["index.html","app.css","favicon.png"])await copyFile("src/"+f,join(folder,f));
- const server=createServer(async(req,res)=>{try{const p=new URL(req.url,"http://localhost").pathname;const file=p==="/"?"index.html":p.slice(1);const type={"index.html":"text/html","app.js":"text/javascript","app.css":"text/css","favicon.png":"image/png"}[file];if(!type){res.writeHead(404).end();return;}res.writeHead(200,{"content-type":type});res.end(await readFile(join(folder,file)));}catch{res.writeHead(500).end();}});
+ await cp("src/assets",join(folder,"assets"),{recursive:true});
+ const server=createServer(async(req,res)=>{try{const p=new URL(req.url,"http://localhost").pathname;const file=p==="/"?"index.html":p.slice(1);const type={"index.html":"text/html","app.js":"text/javascript","app.css":"text/css","favicon.png":"image/png","assets/apex-emblem.webp":"image/webp","assets/apex-banner.webp":"image/webp","assets/apex-guardian.webp":"image/webp"}[file];if(!type){res.writeHead(404).end();return;}res.writeHead(200,{"content-type":type});res.end(await readFile(join(folder,file)));}catch{res.writeHead(500).end();}});
  await new Promise(r=>server.listen(0,"127.0.0.1",r));let browser;
  t.after(async()=>{await browser?.close();await new Promise(r=>server.close(r));await rm(folder,{recursive:true,force:true});});
  browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),headless:true});
