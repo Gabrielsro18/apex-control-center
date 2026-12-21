@@ -99,3 +99,5 @@ tbody tr:hover{background:#33211f}
  .dashboard-hero .head-actions{justify-content:flex-start}.metric{padding:13px}.metric-title{font-size:11px}.plans-intro h2{font-size:16px}
 }
 @media(max-width:360px){.auth-card{padding:19px}.head-actions .btn{padding:9px 11px}.metric-title span:last-child{display:none}}
+
+.row-actions{display:flex;flex-wrap:wrap;gap:6px}.row-actions .btn{font-size:12px;padding:6px 10px;white-space:nowrap}.badge.reserved{color:#eab86a}.badge.superseded{color:var(--muted,#a2a5b0)}
