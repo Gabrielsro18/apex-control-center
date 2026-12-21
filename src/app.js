@@ -20,7 +20,7 @@ export function mount({root,auth,api,siteUrl=()=>location.href.split(/[?#]/)[0],
  let generation=0,dialog=null;
  const $=(id)=>root.querySelector("#"+id);
  const authShell=(body)=>`<main id="main" class="auth-layout"><section class="auth-aside">${brand()}<h1>Controle da sua <span>comunidade.</span></h1><p>Gerencie as licenças, os planos e as ativações das comunidades do APEX BOT.</p></section><section class="auth-panel"><div class="auth-card">${body}</div></section></main>`;
- function closeDialog(){if(dialog){dialog.close();dialog.remove();dialog=null;}}
+ function closeDialog(){if(dialog){const d=dialog;dialog=null;d.querySelector("#key-text")?.replaceChildren();d.close();d.remove();}}
  function showNotice(target,message,kind=""){const box=target?.querySelector(".notice");if(box){box.textContent=message;box.className="notice "+kind;}}
  function setBusy(form,busy){for(const b of form.querySelectorAll("button,input,select"))b.disabled=busy;}
  function change(view,extra={}){state={...state,view,...extra};render();}
@@ -122,7 +122,7 @@ export function mount({root,auth,api,siteUrl=()=>location.href.split(/[?#]/)[0],
  }
  function openDialog(title,body,footer){
   closeDialog();const d=document.createElement("dialog");d.className="modal";d.setAttribute("aria-labelledby","dialog-title");d.innerHTML=`<div class="modal-head"><h2 id="dialog-title">${esc(title)}</h2><button type="button" class="modal-close" data-close aria-label="Fechar">×</button></div><div class="modal-body">${body}</div><div class="modal-foot">${footer}</div>`;
-  document.body.append(d);dialog=d;d.addEventListener("close",()=>{if(dialog===d)dialog=null;d.remove();});d.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>d.close()));d.showModal();return d;
+  document.body.append(d);dialog=d;d.addEventListener("close",()=>{if(dialog===d)dialog=null;d.querySelector("#key-text")?.replaceChildren();d.remove();});d.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>{if(dialog===d)closeDialog();}));d.showModal();return d;
  }
  function issueDialog(selected){
   if(state.role==="viewer"||!state.plans.some(p=>p.available))return;
@@ -139,6 +139,7 @@ export function mount({root,auth,api,siteUrl=()=>location.href.split(/[?#]/)[0],
  }
  function reveal(r){
   const d=openDialog("Chave gerada com sucesso",`<p>${esc(r.client_name)} · ${esc(state.plans.find(p=>p.code===r.plan_code)?.name??r.plan_code)}</p><div class="key-display" id="key-text">${esc(r.activation_key)}</div><div class="notice info">Copie a chave agora. Ela não será exibida novamente após fechar esta janela.</div><p>Validade de ativação: ${esc(date(r.activation_expires_at))}</p><div class="notice" id="copy-status" role="status"></div>`,btn("Fechar",'type="button" data-close')+btn("Copiar chave",'id="copy-key" type="button"',"primary"));
+  d.addEventListener("cancel",e=>{e.preventDefault();if(dialog===d)closeDialog();});
   d.querySelector("#copy-key").addEventListener("click",async()=>{const b=d.querySelector("#copy-status");try{await clipboard.writeText(d.querySelector("#key-text").textContent);b.textContent="Chave copiada.";b.className="notice success";}catch{b.textContent="Selecione a chave e copie manualmente.";b.className="notice info";}});
  }
  function upgradePlans(row){

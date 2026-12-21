@@ -54,6 +54,7 @@ test("portal lifecycle: upgrade plans, preserved current plan, current revocatio
  await page.locator("dialog").getByRole("button",{name:"Gerar chave",exact:true}).click();
  await page.getByText("Chave gerada com sucesso").waitFor();
  await page.locator("dialog").getByRole("button",{name:"Fechar",exact:true}).last().click();
+ assert.ok(!(await page.locator("body").textContent()).includes(key));
  const active=page.locator("tbody tr").filter({hasText:"Cliente ativo"}).filter({hasText:"Licença vigente · Ativa"});
  await active.getByText("Básico").waitFor();
  await active.getByRole("button",{name:"Revogar licença"}).click();
@@ -64,6 +65,6 @@ test("portal lifecycle: upgrade plans, preserved current plan, current revocatio
  assert.deepEqual(await page.locator("#replacement-plan option").evaluateAll(els=>els.map(e=>e.value)),["intermediate"]);
  await page.locator("dialog").getByRole("button",{name:"Gerar chave",exact:true}).click();
  await page.getByText("Chave gerada com sucesso").waitFor();
- await page.locator("dialog").getByRole("button",{name:"Fechar",exact:true}).last().click();
- assert.ok(!(await page.locator("body").textContent()).includes(key));assert.deepEqual(errors,[]);
+ await page.keyboard.press("Escape");
+ assert.equal(await page.locator("#key-text").count(),0);assert.ok(!(await page.locator("body").textContent()).includes(key));assert.deepEqual(errors,[]);
 });
