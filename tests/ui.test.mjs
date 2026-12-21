@@ -43,3 +43,26 @@ test("portal proprietário: MFA, emissão, cópia, mascaramento, filtro, revoga�
 test("portal consulta: leitura permitida e ações de alteração ausentes",async t=>{
  const {page,url,errors}=await setup(t);await login(page,url+"?role=viewer");assert.equal(await page.locator("[data-issue]").count(),0);assert.equal(await page.locator("[data-revoke]").count(),0);assert.deepEqual(errors,[]);
 });
+
+test("portal lifecycle: upgrade plans, preserved current plan, current revocation confirmation and reactivation",async t=>{
+ const {page,url,errors}=await setup(t);await login(page,url+"?lifecycle=1");
+ const current=page.locator("tbody tr").filter({hasText:"Cliente ativo"});
+ await current.getByRole("button",{name:"Gerar upgrade"}).click();
+ assert.deepEqual(await page.locator("#replacement-plan option").evaluateAll(els=>els.map(e=>e.value)),["intermediate","pro"]);
+ await page.locator("#replacement-plan").selectOption("pro");
+ await page.locator("dialog").getByRole("button",{name:"Gerar chave",exact:true}).click();
+ await page.getByText("Chave gerada com sucesso").waitFor();
+ await page.locator("dialog").getByRole("button",{name:"Fechar",exact:true}).last().click();
+ const active=page.locator("tbody tr").filter({hasText:"Cliente ativo"}).filter({hasText:"Licença vigente · Ativa"});
+ await active.getByText("Básico").waitFor();
+ await active.getByRole("button",{name:"Revogar licença"}).click();
+ await page.getByText("A licença vigente será cancelada", {exact:false}).waitFor();
+ await page.locator("dialog").getByRole("button",{name:"Revogar licença"}).click();
+ const cancelled=page.locator("tbody tr").filter({hasText:"Cliente revogado"});
+ await cancelled.getByRole("button",{name:"Reativar licença"}).click();
+ assert.deepEqual(await page.locator("#replacement-plan option").evaluateAll(els=>els.map(e=>e.value)),["intermediate"]);
+ await page.locator("dialog").getByRole("button",{name:"Gerar chave",exact:true}).click();
+ await page.getByText("Chave gerada com sucesso").waitFor();
+ await page.locator("dialog").getByRole("button",{name:"Fechar",exact:true}).last().click();
+ assert.ok(!(await page.locator("body").textContent()).includes(key));assert.deepEqual(errors,[]);
+});

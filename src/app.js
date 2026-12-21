@@ -1,7 +1,7 @@
 import {ERROR_MESSAGES} from "./api.js";
 const esc=(v)=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const modules=[["cadastro","Cadastro"],["claimed","Claimed"],["party_finder","Party Finder"]];
-const statusLabels={issued:"Disponível",redeemed:"Resgatada",revoked:"Revogada",expired:"Expirada"};
+const statusLabels={issued:"Disponível",redeemed:"Resgatada",revoked:"Revogada",expired:"Expirada",reserved:"Upgrade/reativação pendente",superseded:"Substituída"};
 const contractLabels={pending_install:"Instalação pendente",active:"Ativa",suspended:"Suspensa",cancelled:"Cancelada"};
 const roleLabels={owner:"Proprietário",operator:"Operador",viewer:"Consulta"};
 const pageTitles={dashboard:"Visão geral",licenses:"Licenças",plans:"Planos"};
@@ -63,9 +63,18 @@ export function mount({root,auth,api,siteUrl=()=>location.href.split(/[?#]/)[0],
  function table(){
   const data=state.list;const rows=Array.isArray(data?.items)?data.items:[];
   const canWrite=state.role!=="viewer";
+  const actions=r=>{
+   if(!canWrite)return "—";
+   const parts=[];
+   const current=r.is_current_key===true&&typeof r.license_id==="string";
+   if(r.key_state!=="revoked"&&Object.hasOwn(statusLabels,r.key_state))parts.push(btn(current?"Revogar licença":"Revogar",'data-revoke="'+esc(r.id)+'"',"secondary"));
+   if(current&&r.license_state==="active"&&r.key_state==="redeemed"&&upgradePlans(r).length)parts.push(btn("Gerar upgrade",'data-replacement="'+esc(r.id)+'" data-kind="upgrade"',"secondary"));
+   if(current&&r.license_state==="cancelled"&&r.key_state==="revoked")parts.push(btn("Reativar licença",'data-replacement="'+esc(r.id)+'" data-kind="reactivate"',"secondary"));
+   return parts.length?'<div class="row-actions">'+parts.join("")+'</div>':"—";
+  };
   return `<section class="panel"><div class="panel-head"><div><h2>${state.tab==="dashboard"?"Ativações recentes":"Chaves de ativação"}</h2><p>${data?n(data.total)+" registros":"Consultando registros…"}</p></div><div class="filter-group"><label for="status-filter">Status</label><select class="filter" id="status-filter"><option value="" ${state.filter===""?"selected":""}>Todos</option>${Object.entries(statusLabels).map(([k,l])=>`<option value="${k}" ${k===state.filter?"selected":""}>${l}</option>`).join("")}</select></div></div>
   ${!data?'<div class="loading">Carregando licenças…</div>':!rows.length?`<div class="empty"><div class="empty-mark" aria-hidden="true">◇</div><h3>${state.filter?"Nenhuma chave neste status":"Nenhuma chave de ativação"}</h3><p>${state.filter?"Altere o filtro para consultar os demais registros.":"Emita a primeira chave para um cliente do APEX BOT."}</p>${!state.filter&&canWrite?btn("Gerar chave",'data-issue=""',"primary"):""}</div>`:
-  '<div class="table-wrap"><table><thead><tr><th>Cliente</th><th>Plano</th><th>Chave</th><th>Status</th><th>Validade de ativação</th><th>Ações</th></tr></thead><tbody>'+rows.map(r=>`<tr><td><strong>${esc(r.client_name)}</strong><small>${r.guild_id?"Discord "+esc(r.guild_id):r.target_guild_id?"Reservada: "+esc(r.target_guild_id):"Sem Discord vinculado"}</small></td><td><span class="badge ${safePlan(r.plan_code)}">${esc(state.plans.find(p=>p.code===r.plan_code)?.name??r.plan_code)}</span></td><td><span class="mono">APEX-••••-${esc(r.key_suffix)}</span></td><td><span class="badge ${["issued","redeemed","revoked","expired"].includes(r.key_state)?r.key_state:""}">${esc(statusLabels[r.key_state]??r.key_state)}</span>${r.license_state?'<small>'+esc(contractLabels[r.license_state]??r.license_state)+'</small>':""}</td><td>${esc(date(r.activation_expires_at))}</td><td>${canWrite&&(r.key_state==="issued"||r.key_state==="expired")?'<button class="btn btn-secondary btn-sm" data-revoke="'+esc(r.id)+'">Revogar</button>':"—"}</td></tr>`).join("")+'</tbody></table></div>'}
+  '<div class="table-wrap"><table><thead><tr><th>Cliente</th><th>Plano</th><th>Chave</th><th>Status</th><th>Validade de ativação</th><th>Ações</th></tr></thead><tbody>'+rows.map(r=>`<tr><td><strong>${esc(r.client_name)}</strong><small>${r.guild_id?"Discord "+esc(r.guild_id):r.target_guild_id?"Reservada: "+esc(r.target_guild_id):"Sem Discord vinculado"}</small></td><td><span class="badge ${safePlan(r.plan_code)}">${esc(state.plans.find(p=>p.code===r.plan_code)?.name??r.plan_code)}</span></td><td><span class="mono">APEX-••••-${esc(r.key_suffix)}</span></td><td><span class="badge ${Object.hasOwn(statusLabels,r.key_state)?r.key_state:""}">${esc(statusLabels[r.key_state]??r.key_state)}</span>${r.is_current_key===true&&r.license_state?'<small>Licença vigente · '+esc(contractLabels[r.license_state]??r.license_state)+'</small>':r.replacement_kind?'<small>'+esc(r.replacement_kind==="upgrade"?"Upgrade":"Reativação")+'</small>':""}</td><td>${esc(date(r.activation_expires_at))}</td><td>${actions(r)}</td></tr>`).join("")+'</tbody></table></div>'}
   ${data?`<div class="panel-foot"><span>Página ${n(data.page)} de ${Math.max(1,Math.ceil(data.total/25))}</span><div class="pagination">${btn("Anterior",'id="previous" '+(state.page<=1?"disabled":""),"secondary")}${btn("Próxima",'id="next" '+(state.page*25>=data.total?"disabled":""),"secondary")}</div></div>`:""}</section>`;
  }
  function dashboard(){
@@ -97,6 +106,7 @@ export function mount({root,auth,api,siteUrl=()=>location.href.split(/[?#]/)[0],
   $("next")?.addEventListener("click",()=>{state.page++;state.list=null;render();refresh(false);});
   root.querySelectorAll("[data-issue]").forEach(b=>b.addEventListener("click",()=>issueDialog(b.dataset.issue)));
   root.querySelectorAll("[data-revoke]").forEach(b=>b.addEventListener("click",()=>{const row=state.list?.items?.find(r=>r.id===b.dataset.revoke);if(row)revokeDialog(row);}));
+  root.querySelectorAll("[data-replacement]").forEach(b=>b.addEventListener("click",()=>{const row=state.list?.items?.find(r=>r.id===b.dataset.replacement);if(row)replacementDialog(row,b.dataset.kind);}));
  }
  async function refresh(full){
   const gen=++generation,tab=state.tab,page=state.page,filter=state.filter;
@@ -131,9 +141,29 @@ export function mount({root,auth,api,siteUrl=()=>location.href.split(/[?#]/)[0],
   const d=openDialog("Chave gerada com sucesso",`<p>${esc(r.client_name)} · ${esc(state.plans.find(p=>p.code===r.plan_code)?.name??r.plan_code)}</p><div class="key-display" id="key-text">${esc(r.activation_key)}</div><div class="notice info">Copie a chave agora. Ela não será exibida novamente após fechar esta janela.</div><p>Validade de ativação: ${esc(date(r.activation_expires_at))}</p><div class="notice" id="copy-status" role="status"></div>`,btn("Fechar",'type="button" data-close')+btn("Copiar chave",'id="copy-key" type="button"',"primary"));
   d.querySelector("#copy-key").addEventListener("click",async()=>{const b=d.querySelector("#copy-status");try{await clipboard.writeText(d.querySelector("#key-text").textContent);b.textContent="Chave copiada.";b.className="notice success";}catch{b.textContent="Selecione a chave e copie manualmente.";b.className="notice info";}});
  }
+ function upgradePlans(row){
+  if(!Array.isArray(row.modules))return [];
+  return state.plans.filter(p=>p.available&&p.modules.length>row.modules.length&&row.modules.every(m=>p.modules.includes(m)));
+ }
+ function replacementDialog(row,kind){
+  if(state.role==="viewer"||row.is_current_key!==true||!row.license_id)return;
+  const upgrade=kind==="upgrade";
+  if(upgrade&&(row.license_state!=="active"||row.key_state!=="redeemed")||!upgrade&&(kind!=="reactivate"||row.license_state!=="cancelled"||row.key_state!=="revoked"))return;
+  const plans=upgrade?upgradePlans(row):state.plans.filter(p=>p.code===row.plan_code);
+  if(!plans.length)return;
+  const requestId=crypto.randomUUID(),opts=plans.map(p=>'<option value="'+esc(p.code)+'">'+esc(p.name)+'</option>').join("");
+  const d=openDialog(upgrade?"Gerar chave de upgrade":"Gerar chave de reativação",`<p><strong>${esc(row.client_name)}</strong> · Discord ${esc(row.guild_id)}</p><p>${upgrade?"O plano atual continuará vigente até a conclusão da instalação.":"A licença permanecerá bloqueada até a conclusão da reativação."}</p><form id="replacement-form">${field("replacement-plan","Plano de destino",'<select id="replacement-plan" required>'+opts+'</select>')}${field("replacement-days","Validade para resgate (dias)",'<input id="replacement-days" type="number" min="1" max="90" step="1" value="7" required>')}${notice()}</form>`,btn("Cancelar",'data-close type="button"')+btn("Gerar chave",'type="submit" form="replacement-form"',"primary"));
+  const form=d.querySelector("#replacement-form");let submitting=false;d.addEventListener("cancel",e=>{if(submitting)e.preventDefault();});
+  form.addEventListener("submit",async e=>{e.preventDefault();if(submitting)return;submitting=true;const args={licenseId:row.license_id,plan:d.querySelector("#replacement-plan").value,kind,requestId,activationDays:Number(d.querySelector("#replacement-days").value)};setBusy(d,true);
+   try{const r=await api("replacement",args);if(!/^APEX-[0-9A-F]{48}$/.test(r?.activation_key??""))throw {code:"CONFLICT"};if(dialog!==d||state.view!=="dashboard")return;reveal(r);refresh(true);}
+   catch(e){if(d.isConnected)showNotice(d,errMessage(e));}
+   finally{submitting=false;if(d.isConnected)setBusy(d,false);}
+  });
+ }
  function revokeDialog(row){
   if(state.role==="viewer")return;
-  const d=openDialog("Revogar chave",`<p>Revogar a chave APEX-••••-${esc(row.key_suffix)} de <strong>${esc(row.client_name)}</strong>? A chave ficará indisponível para ativação.</p>${notice()}`,btn("Cancelar",'data-close')+btn("Revogar chave",'id="confirm-revoke"',"danger"));
+  const current=row.is_current_key===true;const title=current?"Revogar licença":"Revogar chave";
+  const d=openDialog(title,`<p>Revogar a chave APEX-••••-${esc(row.key_suffix)} de <strong>${esc(row.client_name)}</strong>?</p><p>${current?"A licença vigente será cancelada, bloqueando o acesso e cancelando upgrades pendentes. Os dados e as configurações permanecerão preservados.":"Apenas esta chave ficará indisponível. A licença atual não será afetada."}</p>${notice()}`,btn("Cancelar",'data-close')+btn(title,'id="confirm-revoke"',"danger"));
   let submitting=false;d.addEventListener("cancel",e=>{if(submitting)e.preventDefault();});
   d.querySelector("#confirm-revoke").addEventListener("click",async()=>{if(submitting)return;submitting=true;setBusy(d,true);try{await api("revoke",{keyId:row.id});closeDialog();refresh(true);}catch(e){showNotice(d,errMessage(e));}finally{submitting=false;if(d.isConnected)setBusy(d,false);}});
  }
