@@ -31,11 +31,12 @@ test("portal proprietário: MFA, emissão, cópia, mascaramento, filtro, revoga�
  assert.equal(await page.locator("#activation-days").inputValue(),"7");await page.locator("dialog").getByRole("button",{name:"Gerar chave",exact:true}).click();
  await page.getByText("Chave gerada com sucesso").waitFor();assert.equal(await page.locator("#key-text").textContent(),key);
  await page.getByRole("button",{name:"Copiar chave"}).click();await page.getByText("Chave copiada.").waitFor();await page.locator("dialog").getByRole("button",{name:"Fechar",exact:true}).last().click();
- await page.getByText("Guild Fixture").waitFor();assert.ok(!(await page.locator("body").textContent()).includes(key));await page.getByText("APEX-••••-AAAA").waitFor();
+ await page.locator("#key-text").waitFor({state:"detached"});
+ await page.locator("tbody").getByText("Guild Fixture",{exact:true}).waitFor();assert.ok(!(await page.locator("body").textContent()).includes(key));await page.getByText("APEX-••••-AAAA").waitFor();
  await page.locator("#status-filter").selectOption("redeemed");await page.getByText("Nenhuma chave neste status").waitFor();
- await page.locator("#status-filter").selectOption("issued");await page.getByText("Guild Fixture").waitFor();
+ await page.locator("#status-filter").selectOption("issued");await page.locator("tbody").getByText("Guild Fixture",{exact:true}).waitFor();
  await page.getByRole("button",{name:"Revogar",exact:true}).click();await page.getByRole("button",{name:"Revogar chave",exact:true}).click();await page.getByText("Nenhuma chave neste status").waitFor();
- await page.locator("#status-filter").selectOption("revoked");await page.getByText("Guild Fixture").waitFor();
+ await page.locator("#status-filter").selectOption("revoked");await page.locator("tbody").getByText("Guild Fixture",{exact:true}).waitFor();
  await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));await page.getByRole("button",{name:"Planos",exact:true}).click();await page.getByRole("heading",{name:"Pro",exact:true}).waitFor();assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
  assert.deepEqual(errors,[]);
 });
